@@ -9,6 +9,97 @@ export const metadata: Metadata = {
   description: "실거래 기반 부동산 시세 지도",
 };
 
+const liquidGlassRuntimeCss = `
+.liquid-material,
+.top-nav,
+.search-bar,
+.listing-panel,
+.map-toolbar span,
+.map-tool,
+.map-zoom-panel,
+.map-pan-panel,
+.map-attribution,
+.map-loading,
+.map-context-panel,
+.map-floating-panel,
+.listing-drawer,
+.compare-tray,
+.leaflet-complex-marker,
+.leaflet-cluster-marker,
+.cluster-pin,
+.complex-pin,
+.naver-complex-content {
+  backdrop-filter: blur(42px) saturate(190%) contrast(1.06) brightness(1.04);
+}
+
+.panel-header,
+.filter-heading,
+.filter-row,
+.type-chip-grid,
+.active-filter-row,
+.market-summary-card,
+.listing-card,
+.market-price-token,
+.data-state-banner,
+.list-limit-note,
+.mini-metric-grid span,
+.context-box,
+.drawer-transaction-list,
+.drawer-transaction-row,
+.detail-card,
+.admin-card,
+.empty-card,
+.content-section,
+.metric,
+.transaction-row,
+.upload-shell,
+.compare-list button {
+  backdrop-filter: none;
+}
+
+.listing-card,
+.market-price-token {
+  border-radius: 8px;
+}
+
+.map-stage {
+  background:
+    linear-gradient(90deg, rgba(44, 62, 80, 0.04) 1px, transparent 1px),
+    linear-gradient(0deg, rgba(44, 62, 80, 0.04) 1px, transparent 1px),
+    #e8efe9;
+}
+
+.leaflet-tile,
+.leaflet-container,
+.real-map-canvas,
+.leaflet-map-canvas,
+.gm-style {
+  filter: none !important;
+  image-rendering: auto;
+}
+
+.leaflet-container,
+.real-map-canvas,
+.leaflet-map-canvas {
+  background: #e8efe9 !important;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .top-nav,
+  .search-bar,
+  .listing-panel,
+  .map-toolbar span,
+  .map-tool,
+  .map-zoom-panel,
+  .map-pan-panel,
+  .map-context-panel,
+  .listing-drawer,
+  .compare-tray {
+    backdrop-filter: none;
+  }
+}
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -17,6 +108,7 @@ export default function RootLayout({
   return (
     <html lang="ko">
       <body>
+        <style dangerouslySetInnerHTML={{ __html: liquidGlassRuntimeCss }} />
         <div className="app-shell">
           <header className="top-nav">
             <Link className="brand-mark" href="/map">

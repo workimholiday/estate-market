@@ -1,19 +1,13 @@
 import type { Coordinate, MapBounds, MapViewport } from "@/types/map";
+import { getRegionByName } from "@/lib/public-data/regions";
 
 export const INITIAL_MAP_VIEWPORT: MapViewport = createViewport({
   center: { lat: 37.532, lng: 126.986 },
   zoom: 12,
 });
 
-export const DISTRICT_CENTERS: Record<string, Coordinate> = {
-  서초구: { lat: 37.5048, lng: 126.999 },
-  성동구: { lat: 37.5446, lng: 127.0446 },
-  마포구: { lat: 37.552, lng: 126.936 },
-  강남구: { lat: 37.501, lng: 127.036 },
-};
-
 export function clampZoom(zoom: number) {
-  return Math.min(16, Math.max(10, zoom));
+  return Math.min(19, Math.max(10, zoom));
 }
 
 export function getBoundsFromCenter(center: Coordinate, zoom: number): MapBounds {
@@ -46,7 +40,7 @@ export function createViewport({
 }
 
 export function createDistrictViewport(district: string) {
-  const center = DISTRICT_CENTERS[district] ?? INITIAL_MAP_VIEWPORT.center;
+  const center = getRegionByName(district)?.center ?? INITIAL_MAP_VIEWPORT.center;
   return createViewport({ center, zoom: district === "all" ? 12 : 13 });
 }
 

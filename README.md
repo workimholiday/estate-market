@@ -82,7 +82,7 @@ The map page now uses a provider adapter. It can run with commercial map SDKs in
 
 Available providers:
 
-- `leaflet`: Leaflet with CARTO/OpenStreetMap raster tiles, no key required
+- `leaflet`: Leaflet with CARTO Voyager/OpenStreetMap raster tiles, no key required
 - `naver`: NAVER Maps JavaScript API v3
 - `kakao`: Kakao Maps JavaScript API
 - `google`: Google Maps JavaScript API
@@ -107,6 +107,7 @@ Google example:
 ```bash
 NEXT_PUBLIC_MAP_PROVIDER=google
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=your_google_maps_javascript_api_key
+NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID=your_google_maps_vector_map_id
 ```
 
-The price-point, complex, transaction, heat, and cluster layers are rendered as application overlays on top of the selected SDK. NAVER Maps JS API v3 is loaded with `ncpKeyId` and the geocoder submodule, Kakao Maps is loaded with `autoload=false`, and Google Maps is loaded asynchronously with a callback.
+The price-point, complex, transaction, heat, and cluster layers are rendered as application overlays on top of the selected SDK. NAVER Maps JS API v3 is loaded with `ncpKeyId` and the geocoder submodule, Kakao Maps is loaded with `autoload=false`, and Google Maps is loaded asynchronously with a callback. When `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` is present, the Google adapter requests vector rendering, fractional zoom, and heading/tilt interaction. The Leaflet fallback uses CARTO Voyager by default; override it with `NEXT_PUBLIC_LEAFLET_TILE_URL` and `NEXT_PUBLIC_LEAFLET_TILE_ATTRIBUTION` if you switch tile providers.

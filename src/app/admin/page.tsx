@@ -35,6 +35,17 @@ export default function AdminPage() {
             </tr>
           </thead>
           <tbody>
+            {properties.length === 0 && (
+              <tr>
+                <td colSpan={7}>
+                  <strong>등록된 정적 시세 포인트가 없습니다.</strong>
+                  <p className="listing-subtitle">
+                    지도 화면은 현재 viewport 기준으로 국토부 실거래 API를 호출해 시세
+                    포인트를 생성합니다.
+                  </p>
+                </td>
+              </tr>
+            )}
             {properties.map((property) => (
               <tr key={property.id}>
                 <td>

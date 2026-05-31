@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { notFound } from "next/navigation";
 import { ArrowLeft, Database, Heart } from "lucide-react";
 import { complexes, properties, publicTransactions } from "@/data/estate-data";
 import {
@@ -22,7 +23,12 @@ export function generateStaticParams() {
 
 export default async function PropertyPage({ params }: PropertyPageProps) {
   const { id } = await params;
-  const property = properties.find((item) => item.id === id) ?? properties[0];
+  const property = properties.find((item) => item.id === id);
+
+  if (!property) {
+    notFound();
+  }
+
   const complex = complexes.find((item) => item.id === property.complexId);
   const transactions = publicTransactions.filter(
     (transaction) => transaction.complexId === property.complexId,

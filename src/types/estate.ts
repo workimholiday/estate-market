@@ -94,6 +94,8 @@ export type PublicTransaction = {
   monthlyRent?: number;
   exclusiveArea: number;
   floor: number;
+  lat?: number;
+  lng?: number;
   source: string;
   sourceUpdatedAt: string;
 };

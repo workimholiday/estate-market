@@ -16,6 +16,15 @@ export default function FavoritesPage() {
         <article className="content-section">
           <h2>관심 시세</h2>
           <div className="listing-stack" style={{ padding: 0 }}>
+            {favoriteProperties.length === 0 && (
+              <div className="empty-card" style={{ padding: 16 }}>
+                <Heart size={20} aria-hidden="true" />
+                <p className="listing-title">저장된 시세 포인트가 없습니다</p>
+                <p className="listing-subtitle">
+                  지도에서 실거래 기반 시세를 불러온 뒤 관심 항목으로 저장할 수 있습니다.
+                </p>
+              </div>
+            )}
             {favoriteProperties.map((property) => (
               <Link className="listing-card" href={`/properties/${property.id}`} key={property.id}>
                 <span className="listing-thumb">

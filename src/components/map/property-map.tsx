@@ -129,10 +129,16 @@ type GoogleMapsNamespace = {
   Circle: new (options: Record<string, unknown>) => GoogleOverlayInstance;
   LatLng: new (lat: number, lng: number) => GoogleLatLng;
   Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMapInstance;
+  MapTypeId?: {
+    ROADMAP: string;
+  };
   Marker: new (options: Record<string, unknown>) => GoogleOverlayInstance & {
     addListener: (eventName: string, handler: () => void) => unknown;
   };
   OverlayView: new () => GoogleOverlayBase;
+  RenderingType?: {
+    VECTOR: string;
+  };
   SymbolPath: {
     CIRCLE: number;
   };
@@ -153,8 +159,10 @@ declare global {
   }
 }
 
-const CARTO_TILE_URL =
+const DEFAULT_CARTO_TILE_URL =
   "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+const DEFAULT_CARTO_ATTRIBUTION =
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
 const SUPPORTED_MAP_PROVIDERS = new Set<MapProvider>([
   "leaflet",
   "naver",
@@ -164,6 +172,9 @@ const SUPPORTED_MAP_PROVIDERS = new Set<MapProvider>([
 let googleMapsPromise: Promise<GoogleMapsNamespace> | null = null;
 let kakaoMapsPromise: Promise<KakaoMapsNamespace> | null = null;
 let naverMapsPromise: Promise<NaverMapsNamespace> | null = null;
+const MAX_CLUSTER_MARKERS = 240;
+const MAX_INDIVIDUAL_PRICE_MARKERS = 450;
+const MAX_TRANSACTION_MARKERS = 500;
 
 function loadGoogleMaps(apiKey: string) {
   if (window.google?.maps) return Promise.resolve(window.google.maps);
@@ -191,6 +202,7 @@ function loadGoogleMaps(apiKey: string) {
       key: apiKey,
       libraries: "maps,marker",
       loading: "async",
+      v: "weekly",
     });
 
     script.dataset.estateMarketGoogleMap = "true";
@@ -301,16 +313,75 @@ function getTransactionPrice(transaction: PublicTransaction) {
   return transaction.price;
 }
 
-function getClusterPoints(properties: Property[]) {
+function getTransactionCoordinate(
+  transaction: PublicTransaction,
+  complexes: Complex[],
+) {
+  if (
+    typeof transaction.lat === "number" &&
+    typeof transaction.lng === "number"
+  ) {
+    return {
+      lat: transaction.lat,
+      lng: transaction.lng,
+    };
+  }
+
+  const complex = complexes.find((item) => item.id === transaction.complexId);
+  if (!complex) return null;
+
+  return {
+    lat: complex.lat + (transaction.floor % 4) * 0.0009,
+    lng: complex.lng + (transaction.floor % 3) * 0.0011,
+  };
+}
+
+function getClusterCellSize(zoom: number) {
+  if (zoom <= 11) return 0.03;
+  if (zoom <= 12) return 0.018;
+  if (zoom <= 13) return 0.01;
+  if (zoom <= 14) return 0.006;
+  if (zoom <= 15) return 0.0035;
+  return 0.002;
+}
+
+function shouldClusterProperties({
+  mode,
+  properties,
+  zoom,
+}: {
+  mode: MapMode;
+  properties: Property[];
+  zoom: number;
+}) {
+  return (
+    mode !== "complexes" &&
+    (zoom <= 14 || properties.length > MAX_INDIVIDUAL_PRICE_MARKERS)
+  );
+}
+
+function getRenderableTransactions(transactions: PublicTransaction[]) {
+  if (transactions.length <= MAX_TRANSACTION_MARKERS) return transactions;
+
+  const stride = Math.ceil(transactions.length / MAX_TRANSACTION_MARKERS);
+  return transactions
+    .filter((_, index) => index % stride === 0)
+    .slice(0, MAX_TRANSACTION_MARKERS);
+}
+
+function buildClusterPoints(properties: Property[], cellSize: number) {
   const grouped = new Map<string, Property[]>();
 
   for (const property of properties) {
-    const current = grouped.get(property.district) ?? [];
+    const latCell = Math.floor(property.lat / cellSize);
+    const lngCell = Math.floor(property.lng / cellSize);
+    const key = `${latCell}:${lngCell}`;
+    const current = grouped.get(key) ?? [];
     current.push(property);
-    grouped.set(property.district, current);
+    grouped.set(key, current);
   }
 
-  return [...grouped.entries()].map(([district, group]) => {
+  return [...grouped.values()].map((group) => {
     const center = group.reduce<Coordinate>(
       (acc, property) => ({
         lat: acc.lat + property.lat / group.length,
@@ -318,16 +389,33 @@ function getClusterPoints(properties: Property[]) {
       }),
       { lat: 0, lng: 0 },
     );
+    const priceValues = group
+      .map((property) => property.salePrice ?? property.deposit ?? 0)
+      .filter((price) => price > 0);
+    const districtSet = new Set(group.map((property) => property.district));
 
     return {
-      district,
+      district:
+        districtSet.size === 1
+          ? group[0].district
+          : `${group[0].district} 일대`,
       center,
       count: group.length,
-      minPrice: Math.min(
-        ...group.map((property) => property.salePrice ?? property.deposit ?? 0),
-      ),
+      minPrice: priceValues.length ? Math.min(...priceValues) : 0,
     };
   });
+}
+
+function getClusterPoints(properties: Property[], zoom: number) {
+  let cellSize = getClusterCellSize(zoom);
+  let clusters = buildClusterPoints(properties, cellSize);
+
+  while (clusters.length > MAX_CLUSTER_MARKERS && cellSize < 0.08) {
+    cellSize *= 1.55;
+    clusters = buildClusterPoints(properties, cellSize);
+  }
+
+  return clusters;
 }
 
 function getRequestedMapProvider(): MapProvider | "auto" {
@@ -339,6 +427,15 @@ function getRequestedMapProvider(): MapProvider | "auto" {
   }
 
   return "auto";
+}
+
+function getLeafletTileConfig() {
+  return {
+    attribution:
+      process.env.NEXT_PUBLIC_LEAFLET_TILE_ATTRIBUTION ??
+      DEFAULT_CARTO_ATTRIBUTION,
+    url: process.env.NEXT_PUBLIC_LEAFLET_TILE_URL ?? DEFAULT_CARTO_TILE_URL,
+  };
 }
 
 function kakaoLevelToMapZoom(level: number) {
@@ -744,8 +841,13 @@ function NaverPropertyMap({
     markersRef.current = [];
 
     const shouldShowProperties = mode === "listings" || mode === "insight";
-    const shouldShowComplexes = mode === "complexes" || mode === "insight";
-    const shouldCluster = viewport.zoom <= 11 && mode !== "complexes";
+    const shouldShowComplexes =
+      mode === "complexes" || mode === "insight" || properties.length === 0;
+    const shouldCluster = shouldClusterProperties({
+      mode,
+      properties,
+      zoom: viewport.zoom,
+    });
 
     if (mode === "insight") {
       for (const complex of complexes) {
@@ -765,15 +867,12 @@ function NaverPropertyMap({
     }
 
     if (showTransactions && mode !== "listings") {
-      for (const transaction of transactions) {
-        const complex = complexes.find((item) => item.id === transaction.complexId);
-        if (!complex) continue;
+      for (const transaction of getRenderableTransactions(transactions)) {
+        const coordinate = getTransactionCoordinate(transaction, complexes);
+        if (!coordinate) continue;
 
         const marker = new maps.Marker({
-          position: new maps.LatLng(
-            complex.lat + (transaction.floor % 4) * 0.0009,
-            complex.lng + (transaction.floor % 3) * 0.0011,
-          ),
+          position: new maps.LatLng(coordinate.lat, coordinate.lng),
           map,
           icon: {
             content: `<span class="leaflet-transaction-marker" title="${
@@ -789,7 +888,7 @@ function NaverPropertyMap({
     }
 
     if (shouldShowProperties && shouldCluster) {
-      for (const cluster of getClusterPoints(properties)) {
+      for (const cluster of getClusterPoints(properties, viewport.zoom)) {
         const marker = new maps.Marker({
           position: new maps.LatLng(cluster.center.lat, cluster.center.lng),
           map,
@@ -799,7 +898,7 @@ function NaverPropertyMap({
             }</strong><span>${cluster.district}</span><small>${formatKoreanPrice(
               cluster.minPrice,
             )}~</small></button>`,
-            anchor: new maps.Point(38, 38),
+            anchor: new maps.Point(48, 32),
           },
           zIndex: 34,
         });
@@ -876,7 +975,7 @@ function NaverPropertyMap({
         onSelectProperty={onSelectProperty}
         onOpenComplex={onOpenComplex}
         onViewportChange={onViewportChange}
-        providerLabel="CARTO 지도"
+        providerLabel="CARTO Voyager"
       />
     );
   }
@@ -1027,8 +1126,13 @@ function KakaoPropertyMap({
     };
 
     const shouldShowProperties = mode === "listings" || mode === "insight";
-    const shouldShowComplexes = mode === "complexes" || mode === "insight";
-    const shouldCluster = viewport.zoom <= 11 && mode !== "complexes";
+    const shouldShowComplexes =
+      mode === "complexes" || mode === "insight" || properties.length === 0;
+    const shouldCluster = shouldClusterProperties({
+      mode,
+      properties,
+      zoom: viewport.zoom,
+    });
 
     if (mode === "insight") {
       for (const complex of complexes) {
@@ -1041,16 +1145,13 @@ function KakaoPropertyMap({
     }
 
     if (showTransactions && mode !== "listings") {
-      for (const transaction of transactions) {
-        const complex = complexes.find((item) => item.id === transaction.complexId);
-        if (!complex) continue;
+      for (const transaction of getRenderableTransactions(transactions)) {
+        const coordinate = getTransactionCoordinate(transaction, complexes);
+        if (!coordinate) continue;
 
         addOverlay({
           content: createTransactionMarkerElement(transaction),
-          position: {
-            lat: complex.lat + (transaction.floor % 4) * 0.0009,
-            lng: complex.lng + (transaction.floor % 3) * 0.0011,
-          },
+          position: coordinate,
           zIndex: 28,
         });
       }
@@ -1071,7 +1172,7 @@ function KakaoPropertyMap({
     }
 
     if (shouldShowProperties && shouldCluster) {
-      for (const cluster of getClusterPoints(properties)) {
+      for (const cluster of getClusterPoints(properties, viewport.zoom)) {
         addOverlay({
           content: createClusterMarkerElement({
             district: cluster.district,
@@ -1133,7 +1234,7 @@ function KakaoPropertyMap({
         onSelectProperty={onSelectProperty}
         onOpenComplex={onOpenComplex}
         onViewportChange={onViewportChange}
-        providerLabel="CARTO 지도"
+        providerLabel="CARTO Voyager"
       />
     );
   }
@@ -1162,6 +1263,7 @@ function KakaoPropertyMap({
 
 function GooglePropertyMap({
   apiKey,
+  mapId,
   properties,
   complexes,
   transactions,
@@ -1176,7 +1278,7 @@ function GooglePropertyMap({
   onSelectProperty,
   onOpenComplex,
   onViewportChange,
-}: PropertyMapProps & { apiKey: string }) {
+}: PropertyMapProps & { apiKey: string; mapId?: string }) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GoogleMapInstance | null>(null);
   const overlaysRef = useRef<GoogleOverlayInstance[]>([]);
@@ -1213,6 +1315,15 @@ function GooglePropertyMap({
       try {
         const maps = await loadGoogleMaps(apiKey);
         if (!mapElementRef.current || disposed) return;
+        const vectorMapOptions = mapId
+          ? {
+              headingInteractionEnabled: true,
+              isFractionalZoomEnabled: true,
+              mapId,
+              renderingType: maps.RenderingType?.VECTOR,
+              tiltInteractionEnabled: true,
+            }
+          : {};
 
         const map = new maps.Map(mapElementRef.current, {
           center: initialViewport.center,
@@ -1222,9 +1333,13 @@ function GooglePropertyMap({
           gestureHandling: "greedy",
           keyboardShortcuts: true,
           mapTypeControl: false,
+          mapTypeId: maps.MapTypeId?.ROADMAP ?? "roadmap",
+          maxZoom: 20,
+          minZoom: 10,
           scaleControl: true,
           streetViewControl: false,
           zoom: initialViewport.zoom,
+          ...vectorMapOptions,
         });
 
         mapRef.current = map;
@@ -1246,7 +1361,7 @@ function GooglePropertyMap({
       overlaysRef.current.forEach((overlay) => overlay.setMap(null));
       overlaysRef.current = [];
     };
-  }, [apiKey]);
+  }, [apiKey, mapId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1301,8 +1416,13 @@ function GooglePropertyMap({
     };
 
     const shouldShowProperties = mode === "listings" || mode === "insight";
-    const shouldShowComplexes = mode === "complexes" || mode === "insight";
-    const shouldCluster = viewport.zoom <= 11 && mode !== "complexes";
+    const shouldShowComplexes =
+      mode === "complexes" || mode === "insight" || properties.length === 0;
+    const shouldCluster = shouldClusterProperties({
+      mode,
+      properties,
+      zoom: viewport.zoom,
+    });
 
     if (mode === "insight") {
       for (const complex of complexes) {
@@ -1315,16 +1435,13 @@ function GooglePropertyMap({
     }
 
     if (showTransactions && mode !== "listings") {
-      for (const transaction of transactions) {
-        const complex = complexes.find((item) => item.id === transaction.complexId);
-        if (!complex) continue;
+      for (const transaction of getRenderableTransactions(transactions)) {
+        const coordinate = getTransactionCoordinate(transaction, complexes);
+        if (!coordinate) continue;
 
         addOverlay({
           content: createTransactionMarkerElement(transaction),
-          position: {
-            lat: complex.lat + (transaction.floor % 4) * 0.0009,
-            lng: complex.lng + (transaction.floor % 3) * 0.0011,
-          },
+          position: coordinate,
           zIndex: 28,
         });
       }
@@ -1345,7 +1462,7 @@ function GooglePropertyMap({
     }
 
     if (shouldShowProperties && shouldCluster) {
-      for (const cluster of getClusterPoints(properties)) {
+      for (const cluster of getClusterPoints(properties, viewport.zoom)) {
         addOverlay({
           content: createClusterMarkerElement({
             district: cluster.district,
@@ -1405,7 +1522,7 @@ function GooglePropertyMap({
         onSelectProperty={onSelectProperty}
         onOpenComplex={onOpenComplex}
         onViewportChange={onViewportChange}
-        providerLabel="CARTO 지도"
+        providerLabel="CARTO Voyager"
       />
     );
   }
@@ -1414,7 +1531,7 @@ function GooglePropertyMap({
     <>
       <div className="real-map-canvas" ref={mapElementRef} />
       <MapControls
-        providerLabel="구글맵"
+        providerLabel={mapId ? "구글맵 Vector" : "구글맵"}
         viewport={viewport}
         mode={mode}
         boundsEnabled={boundsEnabled}
@@ -1447,7 +1564,7 @@ function LeafletPropertyMap({
   onSelectProperty,
   onOpenComplex,
   onViewportChange,
-  providerLabel = "CARTO 지도",
+  providerLabel = "CARTO Voyager",
 }: PropertyMapProps & { providerLabel?: string }) {
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -1477,11 +1594,12 @@ function LeafletPropertyMap({
     async function setupLeaflet() {
       const leaflet = await import("leaflet");
       if (!mapElementRef.current || disposed) return;
+      const tileConfig = getLeafletTileConfig();
 
       const map = leaflet.map(mapElementRef.current, {
         attributionControl: true,
         center: [initialViewport.center.lat, initialViewport.center.lng],
-        maxZoom: 18,
+        maxZoom: 20,
         minZoom: 10,
         preferCanvas: true,
         scrollWheelZoom: true,
@@ -1490,11 +1608,11 @@ function LeafletPropertyMap({
       });
 
       leaflet
-        .tileLayer(CARTO_TILE_URL, {
-          attribution:
-            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        .tileLayer(tileConfig.url, {
+          attribution: tileConfig.attribution,
           detectRetina: true,
           maxZoom: 20,
+          maxNativeZoom: 20,
           subdomains: "abcd",
         })
         .addTo(map);
@@ -1550,9 +1668,14 @@ function LeafletPropertyMap({
       if (disposed) return;
 
       const nextLayers: LayerGroup[] = [];
-      const shouldCluster = viewport.zoom <= 11 && mode !== "complexes";
+      const shouldCluster = shouldClusterProperties({
+        mode,
+        properties,
+        zoom: viewport.zoom,
+      });
       const shouldShowProperties = mode === "listings" || mode === "insight";
-      const shouldShowComplexes = mode === "complexes" || mode === "insight";
+      const shouldShowComplexes =
+        mode === "complexes" || mode === "insight" || properties.length === 0;
 
       layersRef.current.forEach((layer) => layer.remove());
       layersRef.current = [];
@@ -1577,19 +1700,14 @@ function LeafletPropertyMap({
 
       if (showTransactions && mode !== "listings") {
         const transactionLayer = leaflet.layerGroup(
-          transactions.flatMap((transaction) => {
-            const complex = complexes.find(
-              (item) => item.id === transaction.complexId,
-            );
-            if (!complex) return [];
+          getRenderableTransactions(transactions).flatMap((transaction) => {
+            const coordinate = getTransactionCoordinate(transaction, complexes);
+            if (!coordinate) return [];
 
             return [
               leaflet
                 .marker(
-                  [
-                    complex.lat + (transaction.floor % 4) * 0.0009,
-                    complex.lng + (transaction.floor % 3) * 0.0011,
-                  ],
+                  [coordinate.lat, coordinate.lng],
                   {
                     icon: leaflet.divIcon({
                       className: "",
@@ -1635,15 +1753,15 @@ function LeafletPropertyMap({
 
       if (shouldShowProperties && shouldCluster) {
         const clusterLayer = leaflet.layerGroup(
-          getClusterPoints(properties).map((cluster) => {
+          getClusterPoints(properties, viewport.zoom).map((cluster) => {
             const marker = leaflet.marker([cluster.center.lat, cluster.center.lng], {
               icon: leaflet.divIcon({
                 className: "",
                 html: `<button class="leaflet-cluster-marker"><strong>${cluster.count}</strong><span>${cluster.district}</span><small>${formatKoreanPrice(
                   cluster.minPrice,
                 )}~</small></button>`,
-                iconAnchor: [38, 38],
-                iconSize: [76, 76],
+                iconAnchor: [48, 32],
+                iconSize: [96, 64],
               }),
               zIndexOffset: 200,
             });
@@ -1728,7 +1846,7 @@ function LeafletPropertyMap({
         }}
       />
       {loadState === "loading" && (
-        <div className="map-loading">고해상도 지도 타일을 불러오는 중입니다.</div>
+        <div className="map-loading">고밀도 Voyager 지도 타일을 불러오는 중입니다.</div>
       )}
     </>
   );
@@ -1739,6 +1857,7 @@ export function PropertyMap(props: PropertyMapProps) {
   const naverClientId = process.env.NEXT_PUBLIC_NAVER_MAP_CLIENT_ID;
   const kakaoAppKey = process.env.NEXT_PUBLIC_KAKAO_MAP_APP_KEY;
   const googleApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const googleMapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID;
 
   if (provider === "naver" && naverClientId) {
     return <NaverPropertyMap {...props} clientId={naverClientId} />;
@@ -1749,7 +1868,13 @@ export function PropertyMap(props: PropertyMapProps) {
   }
 
   if (provider === "google" && googleApiKey) {
-    return <GooglePropertyMap {...props} apiKey={googleApiKey} />;
+    return (
+      <GooglePropertyMap
+        {...props}
+        apiKey={googleApiKey}
+        mapId={googleMapId}
+      />
+    );
   }
 
   if (provider === "auto") {
@@ -1762,7 +1887,13 @@ export function PropertyMap(props: PropertyMapProps) {
     }
 
     if (googleApiKey) {
-      return <GooglePropertyMap {...props} apiKey={googleApiKey} />;
+      return (
+        <GooglePropertyMap
+          {...props}
+          apiKey={googleApiKey}
+          mapId={googleMapId}
+        />
+      );
     }
   }
 
