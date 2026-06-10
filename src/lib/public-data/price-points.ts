@@ -40,6 +40,16 @@ function getCoordinateOffset(seed: string) {
   return { latOffset, lngOffset };
 }
 
+function getCoordinateSeed(transaction: LoadedTransaction) {
+  return [
+    transaction.region.lawdCd,
+    transaction.dong,
+    transaction.apartmentName,
+  ]
+    .filter(Boolean)
+    .join(":") || transaction.id;
+}
+
 function findMatchingComplex(transaction: LoadedTransaction, complexes: Complex[]) {
   const apartmentName = normalizeName(transaction.apartmentName);
 
@@ -67,7 +77,9 @@ function buildCoordinate(transaction: LoadedTransaction, complexes: Complex[]) {
     };
   }
 
-  const { latOffset, lngOffset } = getCoordinateOffset(transaction.id);
+  const { latOffset, lngOffset } = getCoordinateOffset(
+    getCoordinateSeed(transaction),
+  );
 
   return {
     lat: transaction.region.center.lat + latOffset,

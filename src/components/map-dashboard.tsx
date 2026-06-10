@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   BarChart3,
+  Building2,
   Check,
   Clock3,
   Database,
@@ -12,8 +13,11 @@ import {
   LocateFixed,
   MapPin,
   RotateCcw,
+  Ruler,
+  ShieldCheck,
   Search,
   SlidersHorizontal,
+  TrendingUp,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -96,6 +100,7 @@ const TRANSACTION_FETCH_BATCH_SIZE = 8;
 const PUBLIC_DATA_SEARCH_DEBOUNCE_MS = 250;
 const PUBLIC_TRANSACTION_CLIENT_CACHE_LIMIT = 360;
 const AUTO_REGION_PADDING_RATIO = 0.8;
+const DISPLAY_REGION_PADDING_RATIO = 0.24;
 
 type PublicDataMode = "idle" | "loading" | "live" | "empty" | "unconfigured" | "error";
 type AreaFilter = (typeof areaOptions)[number]["value"];
@@ -332,6 +337,12 @@ function getAutoRegionMinCount(zoom: number) {
   return 4;
 }
 
+function getDisplayRegionMaxCount(zoom: number) {
+  if (zoom <= 11) return 6;
+  if (zoom <= 13) return 4;
+  return 2;
+}
+
 function formatRegionListLabel(regions: PublicRegion[]) {
   if (regions.length === 0) return "조회 지역 없음";
   if (regions.length === 1) return regions[0].name;
@@ -372,6 +383,27 @@ function getLoadRegions({
   });
 }
 
+function getDisplayRegions({
+  district,
+  viewport,
+}: {
+  district: string;
+  viewport: MapViewport;
+}) {
+  if (district !== "all") {
+    const selectedRegion = getRegionByName(district);
+    return selectedRegion ? [selectedRegion] : [];
+  }
+
+  return getRegionsAroundViewport({
+    bounds: viewport.bounds,
+    center: viewport.center,
+    maxCount: getDisplayRegionMaxCount(viewport.zoom),
+    minCount: 1,
+    paddingRatio: DISPLAY_REGION_PADDING_RATIO,
+  });
+}
+
 function getRegionCodesKey(regions: PublicRegion[]) {
   return regions
     .map((region) => region.lawdCd)
@@ -407,6 +439,10 @@ function rememberPublicTransactionResponse(
 
   const oldestKey = cache.keys().next().value;
   if (oldestKey) cache.delete(oldestKey);
+}
+
+function getRegionNameKeys(region: PublicRegion) {
+  return [region.name, region.shortName];
 }
 
 export function MapDashboard() {
@@ -489,6 +525,50 @@ export function MapDashboard() {
     () => getRegionsFromKey(queryRegionCodesKey),
     [queryRegionCodesKey],
   );
+  const displayRegionCodesKey = useMemo(
+    () =>
+      getRegionCodesKey(
+        getDisplayRegions({
+          district,
+          viewport: {
+            center: {
+              lat: viewportCenterLat,
+              lng: viewportCenterLng,
+            },
+            zoom: mapViewport.zoom,
+            bounds: {
+              north: viewportNorth,
+              south: viewportSouth,
+              east: viewportEast,
+              west: viewportWest,
+            },
+          },
+        }),
+      ),
+    [
+      district,
+      mapViewport.zoom,
+      viewportCenterLat,
+      viewportCenterLng,
+      viewportEast,
+      viewportNorth,
+      viewportSouth,
+      viewportWest,
+    ],
+  );
+  const displayRegions = useMemo(
+    () => getRegionsFromKey(displayRegionCodesKey),
+    [displayRegionCodesKey],
+  );
+  const displayRegionNameSet = useMemo(() => {
+    const regionNames = new Set<string>();
+
+    for (const region of displayRegions) {
+      getRegionNameKeys(region).forEach((name) => regionNames.add(name));
+    }
+
+    return regionNames;
+  }, [displayRegions]);
   const dealYmds = useMemo(() => getRecentDealYmds(periodMonths), [periodMonths]);
   const dealYmdsKey = dealYmds.join(",");
   const transactionTypes = useMemo(() => getTransactionTypes(dealType), [dealType]);
@@ -694,10 +774,11 @@ export function MapDashboard() {
         selectedPropertyTypes.length === 0 ||
         selectedPropertyTypes.includes(property.propertyType);
       const districtMatches =
-        district === "all" ||
-        property.district === district ||
-        property.district === selectedDistrictRegion?.name ||
-        property.district === selectedDistrictRegion?.shortName;
+        district === "all"
+          ? displayRegionNameSet.has(property.district)
+          : property.district === district ||
+            property.district === selectedDistrictRegion?.name ||
+            property.district === selectedDistrictRegion?.shortName;
       const priceMatches =
         maxPrice === 0 || getComparablePrice(property) <= maxPrice;
       const scoreMatches = property.score.residence >= minScore;
@@ -721,6 +802,7 @@ export function MapDashboard() {
     displayPricePoints,
     selectedPropertyTypes,
     district,
+    displayRegionNameSet,
     selectedDistrictRegion,
     maxPrice,
     minScore,
@@ -745,6 +827,7 @@ export function MapDashboard() {
     ageBand,
     dealType,
     district,
+    displayRegionCodesKey,
     maxPrice,
     minScore,
     periodMonths,
@@ -793,7 +876,7 @@ export function MapDashboard() {
     compareIds.includes(property.id),
   );
   const marketSummary = getMarketSummary(visibleProperties);
-  const regionLabel = formatRegionListLabel(queryRegions);
+  const regionLabel = formatRegionListLabel(displayRegions);
   const currentPeriodLabel =
     periodOptions.find((option) => option.value === periodMonths)?.label ?? "선택 기간";
   const searchSuggestions = useMemo(() => {
@@ -1328,7 +1411,10 @@ export function MapDashboard() {
           </div>
 
           {selectedProperty && drawerOpen && (
-            <aside className="listing-drawer" aria-label="선택 시세 요약">
+            <aside
+              className={`listing-drawer premium-drawer ${selectedProperty.dealType}`}
+              aria-label="선택 시세 요약"
+            >
               <button
                 aria-label="선택 시세 닫기"
                 className="drawer-close"
@@ -1337,7 +1423,7 @@ export function MapDashboard() {
               >
                 <X size={16} aria-hidden="true" />
               </button>
-              <div className="drawer-photo">
+              <div className="drawer-hero">
                 <Image
                   alt={`${selectedProperty.title} 사진`}
                   fill
@@ -1345,44 +1431,94 @@ export function MapDashboard() {
                   sizes="320px"
                   src={selectedProperty.imageUrl}
                 />
+                <div className="drawer-hero-content">
+                  <div className="drawer-chip-row">
+                    <span className={`drawer-chip ${selectedProperty.dealType}`}>
+                      {dealTypeLabels[selectedProperty.dealType]}
+                    </span>
+                    <span className="drawer-chip">실거래 기반</span>
+                  </div>
+                  <h2>{selectedProperty.title}</h2>
+                  <p>
+                    <MapPin size={13} aria-hidden="true" />
+                    {selectedProperty.address || selectedProperty.district}
+                  </p>
+                </div>
               </div>
-              <div className="badge-row">
-                <span className={`badge ${selectedProperty.dealType}`}>
-                  {dealTypeLabels[selectedProperty.dealType]}
+              <section className="drawer-price-panel" aria-label="선택 매물 가격">
+                <div>
+                  <span className="drawer-kicker">{selectedProperty.source.label}</span>
+                  <strong className="drawer-price">
+                    {formatPropertyPrice(selectedProperty)}
+                  </strong>
+                  <p>{selectedProperty.subtitle}</p>
+                </div>
+                <span
+                  className={
+                    selectedProperty.tags.includes("지역 좌표")
+                      ? "drawer-coordinate estimated"
+                      : "drawer-coordinate precise"
+                  }
+                >
+                  <ShieldCheck size={14} aria-hidden="true" />
+                  {selectedProperty.tags.includes("지역 좌표")
+                    ? "지역 추정 좌표"
+                    : "단지 매칭 좌표"}
                 </span>
-                <span className="badge">{selectedProperty.district}</span>
-                <span className="badge">실거래 기반</span>
-              </div>
-              <h2>{selectedProperty.title}</h2>
-              <p>{selectedProperty.subtitle}</p>
-              <div className="drawer-price">{formatPropertyPrice(selectedProperty)}</div>
-              <div className="mini-metric-grid">
-                <span>
+              </section>
+              <div className="drawer-insight-grid">
+                <span className="drawer-insight">
+                  <Ruler size={15} aria-hidden="true" />
+                  <small>전용면적</small>
                   <strong>{selectedProperty.exclusiveArea}㎡</strong>
-                  전용
                 </span>
-                <span>
+                <span className="drawer-insight">
+                  <TrendingUp size={15} aria-hidden="true" />
+                  <small>거주 점수</small>
                   <strong>{selectedProperty.score.residence}</strong>
-                  거주점수
                 </span>
-                <span>
+                <span className="drawer-insight">
+                  <Clock3 size={15} aria-hidden="true" />
+                  <small>실거래 수</small>
                   <strong>{selectedTransactions.length || "-"}</strong>
-                  실거래
                 </span>
               </div>
               {selectedComplex && (
-                <div className="context-box">
-                  <span>연결 단지</span>
-                  <strong>{selectedComplex.name}</strong>
-                  <p>
-                    최근 중위가 {formatKoreanPrice(selectedComplex.recentMedianPrice)} ·
-                    역 도보 {selectedComplex.transitMinutes}분
-                  </p>
+                <div className="drawer-complex-panel">
+                  <div className="drawer-section-heading">
+                    <span>
+                      <Building2 size={14} aria-hidden="true" />
+                      연결 단지
+                    </span>
+                    <strong>{selectedComplex.name}</strong>
+                  </div>
+                  <div className="drawer-complex-metrics">
+                    <span>
+                      <small>최근 중위가</small>
+                      <strong>
+                        {formatKoreanPrice(selectedComplex.recentMedianPrice)}
+                      </strong>
+                    </span>
+                    <span>
+                      <small>역 도보</small>
+                      <strong>{selectedComplex.transitMinutes}분</strong>
+                    </span>
+                    <span>
+                      <small>세대수</small>
+                      <strong>{selectedComplex.householdCount.toLocaleString()}</strong>
+                    </span>
+                  </div>
                 </div>
               )}
               {selectedTransactions.length > 0 && (
                 <div className="drawer-transaction-list">
-                  <strong>최근 실거래</strong>
+                  <div className="drawer-section-heading">
+                    <span>
+                      <Database size={14} aria-hidden="true" />
+                      최근 실거래
+                    </span>
+                    <strong>{selectedTransactions.length.toLocaleString()}건</strong>
+                  </div>
                   {selectedTransactions.slice(0, 5).map((transaction) => (
                     <div className="drawer-transaction-row" key={transaction.id}>
                       <span>{transaction.dealYearMonth}</span>
@@ -1393,16 +1529,17 @@ export function MapDashboard() {
                 </div>
               )}
               <div className="drawer-actions">
-                <button className="primary-button" disabled type="button">
-                  시세 상세
-                </button>
                 <button
-                  className="secondary-button"
+                  className={
+                    savedIds.includes(selectedProperty.id)
+                      ? "primary-button drawer-primary-action active"
+                      : "primary-button drawer-primary-action"
+                  }
                   onClick={() => setSavedIds((current) => toggleId(current, selectedProperty.id))}
                   type="button"
                 >
                   <Heart size={15} aria-hidden="true" />
-                  {savedIds.includes(selectedProperty.id) ? "관심됨" : "관심"}
+                  {savedIds.includes(selectedProperty.id) ? "관심 저장됨" : "관심 저장"}
                 </button>
                 <button
                   className="secondary-button"

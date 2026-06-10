@@ -3478,6 +3478,317 @@ body::before {
     #e8efe9;
 }
 
+.premium-drawer {
+  --drawer-accent: #f8fafc;
+  --drawer-accent-soft: rgba(248, 250, 252, 0.14);
+  --drawer-panel: rgba(11, 16, 25, 0.58);
+  background:
+    radial-gradient(circle at 14% 0%, rgba(255, 255, 255, 0.24), transparent 32%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.038)),
+    rgba(11, 16, 25, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+  border-radius: 28px;
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  gap: 12px;
+  max-height: calc(100% - 32px);
+  padding: 12px;
+  right: 16px;
+  top: 16px;
+  width: min(400px, calc(100% - 32px));
+  z-index: 560;
+}
+
+.premium-drawer.sale {
+  --drawer-accent: #fb7185;
+  --drawer-accent-soft: rgba(251, 113, 133, 0.16);
+}
+
+.premium-drawer.jeonse {
+  --drawer-accent: #60a5fa;
+  --drawer-accent-soft: rgba(96, 165, 250, 0.16);
+}
+
+.premium-drawer.monthly {
+  --drawer-accent: #34d399;
+  --drawer-accent-soft: rgba(52, 211, 153, 0.16);
+}
+
+.drawer-hero {
+  aspect-ratio: 16 / 10.8;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 22px;
+  box-shadow:
+    0 20px 46px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  isolation: isolate;
+  min-height: 210px;
+  overflow: hidden;
+  position: relative;
+}
+
+.drawer-hero::after {
+  background:
+    linear-gradient(180deg, rgba(4, 6, 10, 0.08) 0%, rgba(4, 6, 10, 0.26) 42%, rgba(4, 6, 10, 0.82) 100%),
+    radial-gradient(circle at 18% 18%, var(--drawer-accent-soft), transparent 36%);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.drawer-hero img {
+  filter: saturate(1.05) contrast(1.02);
+  transform: scale(1.015);
+}
+
+.drawer-hero-content {
+  bottom: 0;
+  color: #fff;
+  display: grid;
+  gap: 8px;
+  left: 0;
+  padding: 18px;
+  position: absolute;
+  right: 42px;
+  z-index: 2;
+}
+
+.drawer-hero-content h2 {
+  color: #fff;
+  font-size: 22px;
+  font-weight: 950;
+  letter-spacing: 0;
+  line-height: 1.18;
+  margin: 0;
+  text-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+}
+
+.drawer-hero-content p {
+  align-items: center;
+  color: rgba(248, 250, 252, 0.78);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 5px;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.drawer-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.drawer-chip {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  color: rgba(248, 250, 252, 0.9);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1;
+  padding: 7px 9px;
+}
+
+.drawer-chip.sale,
+.drawer-chip.jeonse,
+.drawer-chip.monthly {
+  background: var(--drawer-accent-soft);
+  border-color: color-mix(in srgb, var(--drawer-accent) 52%, transparent);
+  color: #fff;
+}
+
+.drawer-price-panel,
+.drawer-complex-panel,
+.drawer-transaction-list {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.032)),
+    var(--drawer-panel);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.drawer-price-panel {
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 16px;
+}
+
+.drawer-kicker {
+  color: var(--drawer-accent);
+  display: block;
+  font-size: 11px;
+  font-weight: 950;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.premium-drawer .drawer-price {
+  color: rgba(248, 250, 252, 0.98);
+  display: block;
+  font-size: 30px;
+  font-weight: 950;
+  letter-spacing: 0;
+  line-height: 1.08;
+}
+
+.drawer-price-panel p {
+  color: rgba(203, 213, 225, 0.76);
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.45;
+  margin: 8px 0 0;
+}
+
+.drawer-coordinate {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  color: rgba(248, 250, 252, 0.86);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 950;
+  gap: 5px;
+  justify-self: end;
+  padding: 7px 9px;
+  white-space: nowrap;
+}
+
+.drawer-coordinate.precise {
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.drawer-coordinate.estimated {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+.drawer-insight-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.drawer-insight {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.drawer-insight svg {
+  color: var(--drawer-accent);
+}
+
+.drawer-insight small,
+.drawer-complex-metrics small {
+  color: rgba(203, 213, 225, 0.68);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.drawer-insight strong,
+.drawer-complex-metrics strong {
+  color: rgba(248, 250, 252, 0.94);
+  font-size: 15px;
+  font-weight: 950;
+  line-height: 1.15;
+}
+
+.drawer-complex-panel,
+.drawer-transaction-list {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.drawer-section-heading {
+  align-items: start;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.drawer-section-heading span {
+  align-items: center;
+  color: rgba(203, 213, 225, 0.76);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 950;
+  gap: 6px;
+}
+
+.drawer-section-heading strong {
+  color: rgba(248, 250, 252, 0.94);
+  font-size: 13px;
+  font-weight: 950;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.drawer-complex-metrics {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.drawer-complex-metrics span {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px;
+}
+
+.premium-drawer .drawer-transaction-row {
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  padding: 10px;
+}
+
+.premium-drawer .drawer-transaction-row span {
+  color: rgba(203, 213, 225, 0.72);
+}
+
+.premium-drawer .drawer-transaction-row strong {
+  color: rgba(248, 250, 252, 0.95);
+  font-size: 12px;
+}
+
+.premium-drawer .drawer-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+}
+
+.premium-drawer .primary-button,
+.premium-drawer .secondary-button {
+  min-height: 44px;
+  justify-content: center;
+}
+
 .leaflet-tile,
 .leaflet-container,
 .real-map-canvas,
